@@ -103,7 +103,8 @@ cp local_config.json.example local_config.json
 | `DEEPSEARCH_MODEL` | 模型名，默认 `gpt-4o` |
 | `JINA_API_KEY` | 可选，启用 Jina Search |
 | `MAX_TURNS` | 最大搜索循环轮数，默认 20 |
-| `TOKEN_BUDGET` | 总 Token 预算，默认 100000 |
+| `TEAM_SIZE` | 子问题拆解数量，默认 3 |
+| `NUM_EVALS_REQUIRED` | 答案评估最大重试次数，默认 1 |
 
 ---
 
@@ -111,35 +112,45 @@ cp local_config.json.example local_config.json
 
 ```
 DeepSearcher/
+├── pyproject.toml
 ├── requirements.txt
 ├── deepsearcher/         # Python 包
 │   ├── __main__.py      # `python -m deepsearcher "..."`
 │   ├── cli.py           # CLI 逻辑
-│   ├── agent.py         # LangGraph 搜索循环
+│   ├── agent.py         # 研究循环状态机
 │   ├── server.py        # Web API (FastAPI + SSE)
 │   ├── config.py        # 配置
 │   ├── models.py        # Pydantic 数据模型
-│   └── tools/
-│       ├── planner.py   # 问题拆解
-│       ├── search.py    # DuckDuckGo / Jina 搜索
-│       ├── read.py      # 网页内容提取
-│       ├── evaluate.py  # 质量评估
-│       └── rewrite.py   # 查询改写
-│   └── utils/
-│       ├── text_tools.py
-│       ├── token_tracker.py
-│       └── url_tools.py
+│   ├── llm.py           # 共享 LLM 客户端入口
+│   ├── llm_adapter.py   # 四级配置解析 (env → local_config → OpenAI → 默认)
+│   ├── tools/
+│   │   ├── planner.py   # 问题拆解
+│   │   ├── search.py    # DuckDuckGo / Jina 搜索
+│   │   ├── read.py      # 网页内容提取 (trafilatura)
+│   │   ├── evaluate.py  # 六维质量门禁
+│   │   └── rewrite.py   # 查询改写 (4 认知人格)
+│   ├── utils/
+│   │   ├── text_tools.py
+│   │   └── url_tools.py
+│   └── evaluator/       # Agent 指标采集与报告
+│       ├── metrics.py   # 采集器 + 数据模型
+│       ├── storage.py   # JSON 持久化 + 聚合分析
+│       └── reporter.py  # 文本/JSON 报告生成
 ├── vue/                 # Vue 3 前端
-│   └── src/
-└── results/             # 搜索历史缓存（git ignore）
+│   ├── src/
+│   │   ├── views/       # 输入、运行中、结果、历史、评估
+│   │   ├── api/         # API 客户端
+│   │   └── router/
+│   └── dist/            # 构建产物
+└── results/             # 搜索历史缓存（gitignore）
 ```
 
 ---
 
 ## 设计权衡
 
-- **Token 预算是全局的，不是按轮分配。** 一次大篇幅阅读会吃掉后面几轮的额度。`TOKEN_BUDGET` 设置大一点。
-- **Beast Mode** 预留 15% 预算做兜底。如果前 85% 用完了还没找到满意答案，Beast Mode 用剩余信息生成最佳回答。
+- **轮次是硬上限。** 循环最多跑 `MAX_TURNS`（默认 20）轮，每轮执行 search → visit → reflect → rewrite。
+- **Beast Mode** 在循环耗尽仍无通过答案时触发，用已收集的知识强制生成最佳回答。
 - **DuckDuckGo 免费但有限。** 做深度技术研究建议配 Jina Search 或换成自己的搜索后端。
 - **SSE 推流默认配上 Vue 前端。** 如果你想用别的 UI，直接调 `/api/research` 接口就好。
 

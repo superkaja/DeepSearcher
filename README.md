@@ -116,7 +116,8 @@ cp local_config.json.example local_config.json
 | `DEEPSEARCH_MODEL` | Model name, default `gpt-4o` |
 | `JINA_API_KEY` | Optional — enables Jina Search |
 | `MAX_TURNS` | Max loop iterations, default 20 |
-| `TOKEN_BUDGET` | Total token budget, default 100000 |
+| `TEAM_SIZE` | Number of sub-questions to split into, default 3 |
+| `NUM_EVALS_REQUIRED` | Max answer evaluation retries, default 1 |
 
 ---
 
@@ -124,26 +125,36 @@ cp local_config.json.example local_config.json
 
 ```
 DeepSearcher/
+├── pyproject.toml
 ├── requirements.txt
 ├── deepsearcher/         # Python package
 │   ├── __main__.py      # `python -m deepsearcher "..."`
 │   ├── cli.py           # CLI logic
-│   ├── agent.py         # LangGraph research loop
+│   ├── agent.py         # Research loop state machine
 │   ├── server.py        # Web API (FastAPI + SSE)
 │   ├── config.py        # Settings
 │   ├── models.py        # Pydantic schemas
-│   └── tools/
-│       ├── planner.py   # Question decomposition
-│       ├── search.py    # DuckDuckGo / Jina
-│       ├── read.py      # Content extraction
-│       ├── evaluate.py  # Quality check
-│       └── rewrite.py   # Query refinement
-│   └── utils/
-│       ├── text_tools.py
-│       ├── token_tracker.py
-│       └── url_tools.py
+│   ├── llm.py           # Shared LLM client entry point
+│   ├── llm_adapter.py   # 4-level config resolution (env → local_config → OpenAI → default)
+│   ├── tools/
+│   │   ├── planner.py   # Question decomposition
+│   │   ├── search.py    # DuckDuckGo / Jina
+│   │   ├── read.py      # Content extraction (trafilatura)
+│   │   ├── evaluate.py  # 6-dimension quality gates
+│   │   └── rewrite.py   # Query refinement (4 cognitive personas)
+│   ├── utils/
+│   │   ├── text_tools.py
+│   │   └── url_tools.py
+│   └── evaluator/       # Agent metrics collection & reporting
+│       ├── metrics.py   # Collector + data models
+│       ├── storage.py   # JSON persistence + aggregation
+│       └── reporter.py  # Text/JSON report formatter
 ├── vue/                 # Vue 3 frontend
-│   └── src/
+│   ├── src/
+│   │   ├── views/       # Input, Running, Result, History, Eval
+│   │   ├── api/         # API client
+│   │   └── router/
+│   └── dist/            # Built static assets
 └── results/             # (gitignored) cached runs
 ```
 
@@ -151,8 +162,8 @@ DeepSearcher/
 
 ## Design Tradeoffs
 
-- **Token budget is shared, not per-turn.** One expensive read can eat into later turns. Set `TOKEN_BUDGET` generously.
-- **Beast Mode** reserves 15% budget for a final fallback. If the loop burns through the first 85%, Beast Mode produces the best answer it can with what remains.
+- **Max turns is the hard limit.** The loop runs up to `MAX_TURNS` (default 20) iterations. Each turn does search → visit → reflect → rewrite.
+- **Beast Mode** kicks in when the loop exhausts without a passing answer — it forces a best-effort response with whatever knowledge has been gathered.
 - **DuckDuckGo is free but limited.** For deep research on technical topics, set up Jina Search or swap in your own search backend.
 - **SSE streaming works, but frontend is a single-page Vue app.** If you need a different UI, hit the `/api/research` endpoint directly.
 
