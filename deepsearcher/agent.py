@@ -7,15 +7,6 @@ Deep Research 深度研究 Agent - LangGraph 主循环
 
 from __future__ import annotations
 
-import sys, os, site
-# 自动挂载项目 venv 路径
-_venv = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'venv')
-if os.path.isdir(_venv):
-    _sp = os.path.join(_venv, 'lib', f'python{sys.version_info.major}.{sys.version_info.minor}', 'site-packages')
-    if os.path.isdir(_sp) and _sp not in sys.path:
-        sys.path.insert(0, _sp)
-        site.addsitedir(_sp)
-
 import asyncio
 import json
 import logging

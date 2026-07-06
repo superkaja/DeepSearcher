@@ -7,19 +7,10 @@ import asyncio
 import json
 import logging
 import os
-import sys
 import time
 import uuid
 from datetime import datetime
 from typing import Optional
-
-# ── 自动挂载 venv ──────────────────────────────────────────────
-_venv = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'venv')
-if os.path.isdir(_venv):
-    _sp = os.path.join(_venv, 'lib', f'python{sys.version_info.major}.{sys.version_info.minor}', 'site-packages')
-    if os.path.isdir(_sp) and _sp not in sys.path:
-        sys.path.insert(0, _sp)
-
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException
